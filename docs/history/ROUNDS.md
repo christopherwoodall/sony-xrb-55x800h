@@ -1312,3 +1312,42 @@ that built vmlinux. These are the authoritative layouts of THIS tree.
 2. If slide works: full run → root patch (cred + SELinux permissive)
 3. Then: spyware/adtech removal at root, filesystem forensics,
    permanence (KernelSU from source or init-time re-exploit)
+
+---
+
+# Round 31 (2026-12-27): First exploit runs — 2 kernel panics, progress mapped
+
+## Run 1 (crash): default constants
+- Startup diagnostics ALL correct (target config, p0 profile, addresses)
+- kernelsnitch assert: need ≥2 collisions — then PANIC (kernel_panic
+  boot reason, TV auto-recovered)
+- Root cause: MM_STRUCT_SZ=0x400 was wrong; also mm slab is order-2
+  with 18 objs (from /proc/slabinfo: 896B, 18/slab, 4 pages)
+
+## Run 2 (crash): corrected 0x380/order-2
+- Groom proceeded PAST the old assert point (constants now consistent
+  with the real slab), threads=1/collisions=1 still too few
+- Attempted threads=4/collisions=8 → second PANIC during the collision
+  groom phase
+
+## Assessment (honest)
+
+The port runs, the target data is loaded, the pselect route engages,
+and the groom reaches the collision stage — but the kernelsnitch
+collision machinery panics the kernel in this configuration. Unknowns:
+- Whether the panic is from our data-symbol offsets being wrong
+  (clang 21 vs Sony clang 9 codegen drift — the BOOT_ID/logger
+  targets are data addresses from OUR build, and the real kernel's
+  layout differs if any .data ordering changed)
+- Whether the collision groom needs more tuning (threads/collisions)
+- KASLR slide validation is the gate: the leak target addresses must
+  be right for THIS running kernel, not just our rebuilt one
+
+## Next steps (ranked)
+1. Verify data-symbol stability: compare our System.map addresses vs
+   the running kernel via /proc/kallsyms ONCE root is achieved by any
+   means, or find a kallsyms leak
+2. Instrument: build with KSNITCH_VERBOSE=1 + dump the collision state
+   before the assert (did run 1's crash come from the groom or the leak?)
+3. Consider the safest variant: attempt 1-at-a-time with panics
+   expected (each is a reboot — the TV survives them)
