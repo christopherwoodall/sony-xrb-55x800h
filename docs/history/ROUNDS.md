@@ -1288,3 +1288,27 @@ that built vmlinux. These are the authoritative layouts of THIS tree.
   (local, in analysis dir — device-adjacent code stays out of the repo)
 
 ## Next: static aarch64 build of the exploit with this target
+
+---
+
+# Round 30 (2026-12-27): GhostLock ported — static aarch64 binary built
+
+## The build
+
+- zig cc -target aarch64-linux-musl -O2 -static
+- sources: main/util/slide/fops/pipe/root + standalone main (run_exploit)
+  + ksud stubs (no embedded blob, per trust policy)
+- target: src/targets/bravia-x800h/target.h — fully derived from
+  Sony's published source + compiler-verified offsets (round 29)
+- 4.19 adaptations: no wake_state/ww_ctx in waiter (fdset words are
+  write-positions only), SELinux = selinux_state struct (enforcing@+1),
+  no blob_sizes (stubbed at selinux_state — informative read only)
+- output: 1.9MB static ELF, executes on the TV (round 25 proved aarch64 exec)
+
+## Test plan
+
+1. SLIDE_ONLY=1 ghostlock — KASLR leak go/no-go (non-destructive;
+   the leak reads the corrupted boot_id and reports the slide)
+2. If slide works: full run → root patch (cred + SELinux permissive)
+3. Then: spyware/adtech removal at root, filesystem forensics,
+   permanence (KernelSU from source or init-time re-exploit)
