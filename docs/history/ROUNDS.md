@@ -1257,3 +1257,34 @@ some absolute offsets may drift vs the shipped kernel. The slide leak
 targets (loggers, boot_id) are data symbols — more stable. If offsets
 drift, fallback: extract kallsyms from a stock boot.img, or brute-scan
 via the slide leak's structure validation.
+
+---
+
+# Round 29 (2026-12-27): Compiler-verified offsets + bravia-x800h target.h
+
+## Method (the honest one)
+
+Instead of trusting hand-derived offsets, extended the kernel's own
+`arch/arm64/kernel/asm-offsets.c` with the exploit's needed fields and
+regenerated `include/generated/asm-offsets.h` with the same compiler
+that built vmlinux. These are the authoritative layouts of THIS tree.
+
+## Key values (differ substantially from rodin!)
+
+- task_struct: pid=0x518, tgid=0x51c, real_parent=0x528, tasks=0x418,
+  real_cred=0x6c0, cred=0x6c8, comm=0x6d0, seccomp=0x770,
+  pi_lock=0x794, pi_waiters=0x7a0, pi_top_task=0x7b0,
+  pi_blocked_on=0x7b8, mm=0x468, usage=0x30, prio=0x74,
+  sched_task_group=0x2c8, sizeof=3520
+- cred: uid=4, euid=20, securebits=36, cap_inheritable=40, security=120
+- rt_mutex_waiter: task=0x30, lock=0x38, prio=0x40, deadline=0x48,
+  sizeof=80 (CONFIRMED — 4.19 layout, no wake_state/ww_ctx)
+- seccomp (4.19): mode@0, filter@8 — NO filter_count
+- page=64B, pipe_buffer=40B, file_operations=256B
+
+## Files
+
+- ghostlock/src/targets/bravia-x800h/target.h — complete port target
+  (local, in analysis dir — device-adjacent code stays out of the repo)
+
+## Next: static aarch64 build of the exploit with this target
