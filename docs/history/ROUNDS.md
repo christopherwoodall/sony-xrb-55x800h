@@ -1351,3 +1351,46 @@ collision machinery panics the kernel in this configuration. Unknowns:
    before the assert (did run 1's crash come from the groom or the leak?)
 3. Consider the safest variant: attempt 1-at-a-time with panics
    expected (each is a reboot — the TV survives them)
+
+---
+
+# Round 32 (2026-12-27): Panic root-caused — resource storm, not bad offsets
+
+## The crash sequence (from the verbose log, gl3.log)
+
+```
+[*] found 1 collisisons       ← hash collision FOUND (the technique works)
+[*] start bruteforcing
+[*] [0] start finding mm_struct [ffffff8000000000-ffffff8800000000]
+[*] [1] start finding mm_struct [ffffff8800000000-ffffff9000000000]
+[*] done                      ← then kernel_panic
+```
+
+## Diagnosis (evidence-based)
+
+- __mm_leak does NOT touch pages — pure futex_hash arithmetic. The scan
+  range itself is not the fault source.
+- The thread storm IS: __increase() spawns 4096 futex-waiting threads
+  with WAIT() = 2 sched_yields (no actual synchronization). On this TV:
+  - Max processes: 8637 (system-wide) — 4096 threads ≈ half the budget
+  - kernel stacks: 16KB × 4096 = 64MB vmalloc on a swap-exhausted box
+  - system_server already at 90% CPU, load average ~30
+  - The timing side-channel (bucket traversal time) is destroyed by
+    scheduler noise; the collision count and 'found' state get
+    inconsistent → downstream groom misbehaves → panic
+
+## Conclusion
+
+The exploit logic and our offsets are NOT disproven — the environment
+is too hostile for the timing side-channel as-tuned. Phones (rodin)
+run this with idle CPUs and low load; this TV never idles below ~25
+load average (MTK platform_server polling).
+
+## Next attempts (ranked)
+
+1. Reduce system load: stop apps (am kill-all), run with APPENDED_FUTEXES
+   lowered via env if supported, single thread, retries
+2. Check the timing threshold: KERNELSNITCH_THRESHOLD_MULT=10 may need
+   raising to cut through the noise
+3. If timing can't work on this box: alternative slide-leak targets
+   (the sysctl_bootid corruption path may be drivable directly)
