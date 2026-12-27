@@ -1217,3 +1217,43 @@ System.map for the GhostLock target.h. Fixes applied, each verified:
    definitions (xt_mark_tginfo2, xt_mark_mtinfo1)
 
 Progress: fs/ + net/ + drivers/ compiling (1693+ objects at last check).
+
+---
+
+# Round 28 (2026-12-27): VMLINUX BUILT — the offsets ground truth
+
+After 9 fix cycles, Sony's published 4.19.75 source compiled on macOS (M1):
+
+## The full fix list (cumulative)
+
+1. lockfile shim (procmail)
+2. KBUILD_HOSTCFLAGS include-path patch (MTK Makefile drops HOST_EXTRACFLAGS)
+3. musl elf.h shim (macOS lacks elf.h)
+4. empty.o cross-compiled (was Mach-O from host clang)
+5. -Wno-error for Apple clang 21 vs 4.19 code
+6. Netfilter uapi header rot (8 gutted headers) — restored canonical 4.19
+7. macOS case-insensitive FS: xt_TCPMSS/xt_tcpmss + ipt_TTL/ipt_ttl + ip6t
+   collisions — merged match+target structs into single headers
+8. xt_IDLETIMER: reconstructed the Android-vendor idletimer_tg_info
+   (timer-pointer design, forward-declared struct)
+9. mt53xx-regulator.c int<-u8* vendor bug — cast fix
+10. stpcpy missing from aarch64-elf gcc — shim in lib/string.c
+
+## Results
+
+- vmlinux (191MB with debug info) + System.map (83,946 symbols)
+- KIMAGE_TEXT_BASE = 0xffffff8008080800 (_stext)
+- init_task @ 0xffffff8008faad80 (offset 0x95 2d80... = 0x952d80)
+- selinux_state @ 0xffffff80090ecfe8 — enforcing flag at +1
+  (CONFIG_SECURITY_SELINUX_DEVELOP=y: disabled@0, enforcing@1)
+- NOTE: KASLR still randomizes the actual boot base — the slide leak
+  provides it at runtime; our System.map gives the OFFSETS.
+
+## Caveat (honest)
+
+Built with apple clang 21 vs Sony's clang 9 — codegen differs, so symbol
+OFFSETS (relative layout) are reliable, but the .text SIZE and therefore
+some absolute offsets may drift vs the shipped kernel. The slide leak
+targets (loggers, boot_id) are data symbols — more stable. If offsets
+drift, fallback: extract kallsyms from a stock boot.img, or brute-scan
+via the slide leak's structure validation.
