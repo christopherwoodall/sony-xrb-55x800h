@@ -1394,3 +1394,64 @@ load average (MTK platform_server polling).
    raising to cut through the noise
 3. If timing can't work on this box: alternative slide-leak targets
    (the sysctl_bootid corruption path may be drivable directly)
+
+---
+
+# Round 33 (2026-12-27): SESSION PAUSE — state of the GhostLock port
+
+## TV status: FULLY RECOVERED AND STABLE
+
+- Clean reboot (boot reason: reboot,adb), audio NORMAL, panel working
+- All campaign state intact: 49 packages disabled, mic lockdown,
+  tracking sweep, stock launcher, webui on 20338
+- The kernel panics from exploit testing were fully recoverable
+  (auto-reboot each time; no lasting damage)
+
+## Where the GhostLock port stands (the honest scoreboard)
+
+### PROVEN (hardware-verified)
+1. CVE-2026-43499 present: pre-fix remove_waiter() read in Sony's
+   published source for our exact model/firmware
+2. aarch64 static ELFs execute on the TV (zygote32 irrelevant)
+3. Full vmlinux + System.map built from Sony's own source (10
+   macOS cross-compile fixes)
+4. Compiler-verified struct offsets via the kernel's asm-offsets
+5. Exploit built + runs: startup diagnostics all correct, kernelsnitch
+   collision found, bruteforce completes, UAF route engages
+6. mm slab constants corrected from /proc/slabinfo (896B, order-2)
+
+### CRASHED 3x AT THE SAME POINT (the wall)
+The child's FUTEX_CMP_REQUEUE_PI UAF trigger panics the kernel.
+Fixes applied but not yet retested end-to-end:
+- fdset word layout repositioned for 4.19 (task@w6, lock@w7)
+- FAKE_WAITER offsets corrected from rodin to 4.19 layout
+- fops.c words rebased with 4.19 spacing
+
+### UNVERIFIED SUSPECTS (next session's checklist)
+1. P0_PHYS_OFFSET=0x40000000 / P0_KERNEL_PHYS_LOAD=0x40080000 are
+   GUESSES — need verification (ramoops address 0xfa500000 suggests
+   DRAM extends to ≥0xfa600000; TEXT_OFFSET=0x80000 confirmed)
+   → our vmlinux LOAD paddr=0xffffff8008080000 matches _stext ✓
+2. The vmlinux ELF paddr values are virtual, not physical — the
+   direct-map alias formula may need the REAL physical load address
+3. Data-symbol drift: our clang-21 build vs shipped clang-9 kernel
+   (init_task at 0xf2a580 in ours; if Sony's differs, the waiter's
+   task pointer is wrong → panic on deref)
+4. KASLR slide: the slide leak never got far enough to return a value
+
+## NEXT STEPS (resume order)
+
+1. Verify phys offsets: boot the TV's actual boot.img in qemu, or
+   extract kallsyms from a running kernel via the panic logs
+2. Get one clean SLIDE_ONLY run: if boot_id returns a kernel pointer,
+   all data symbols are validated at once
+3. Full exploit → root → cleanup → forensics → permanence
+
+## Artifacts (all in ~/sony-xrb-55x800h-analysis/)
+
+- ghostlock/ — the exploit repo with our port
+  (src/targets/bravia-x800h/target.h, patched slide.c/fops.c)
+- ghostlock-kernel/bravia-kernel/ — built vmlinux + System.map
+- build_ghostlock.sh, build_hello64.py, build_diag.py — build tooling
+- /data/local/tmp/ghostlock on the TV (MD5 90b902f5b81afb69d7813fdc1ad8de3f)
+- /data/local/tmp/gl*.log — the run logs
