@@ -1117,3 +1117,41 @@ boot reason = remote power key only.
 - The TV: stock-Android-TV home, mic-dark, telemetry-dark, stable,
   one localhost-only control surface remaining (digest-gated)
 - OPERATIONS.md updated to the final state with full revert commands
+
+---
+
+# Round 25 (2026-12-27): GhostLock (CVE-2026-43499) — viability CONFIRMED
+
+## The find
+
+Upstream exploit repo (CVE-2026-43499-root-KernelSU) targets the rtmutex/futex
+"GhostLock" UAF — LPE + container escape, fixed upstream 2026-05 (3bfdc63).
+
+## Verification chain (all evidence-backed)
+
+1. **Kernel in range**: TV runs 4.19.75; GhostLock affects 2.6.39–6.1.175
+2. **Sony publishes the EXACT kernel source** for XBR-55X800H Ver66230
+   (oss.sony.net → prodgpl Uroboros_2026_0515, MD5 e4c8464d8d5f1512365c397451172f89
+   — verified). Downloaded, extracted to ghostlock-kernel/bravia-kernel/.
+3. **Vulnerable code confirmed by reading it**: kernel/locking/rtmutex.c
+   `remove_waiter()` uses `current->pi_lock`/`current->pi_blocked_on` —
+   the exact pattern the fix changes to `waiter->task`.
+4. **Kernel config** (cached + source defconfig mt5893_android_smp_mod_defconfig):
+   CONFIG_FUTEX_PI=y, CONFIG_ARM64=y, CONFIG_64BIT=y, CONFIG_COMPAT=y.
+5. **THE critical test — 64-bit exec on a zygote32 TV**: built static test
+   binaries with zig (freestanding, write+exit_group syscalls only):
+   - aarch64-linux-gnu: `EXEC_OK_ZIG`, exit 77 ✓
+   - arm-linux-gnueabi:  `EXEC_OK_ZIG`, exit 77 ✓
+   **The TV executes aarch64 static ELFs.** The "32-bit userspace" blocker is
+   disproven on hardware. (Earlier SIGILLs were malformed hand-built ELF
+   containers — bad p_offset congruence/missing EABI flags — not the platform.)
+
+## Implications
+
+- GhostLock port is viable: build the exploit as a static aarch64 binary
+  (zig or NDK), hand-derive target.h from Sony's published 4.19.75 source
+  (no boot.img needed — we have the full source + running config)
+- The prebuilt ksud blob stays untrusted; build from KernelSU source or use
+  the exploit's own root patch (root.c patches cred + SELinux permissive)
+- Next: port main.c/slide.c/pipe.c to a static aarch64 build; verify the
+  pselect KASLR slide leak fires from the TV's shell as the go/no-go
