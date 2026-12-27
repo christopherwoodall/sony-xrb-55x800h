@@ -1155,3 +1155,44 @@ Upstream exploit repo (CVE-2026-43499-root-KernelSU) targets the rtmutex/futex
   the exploit's own root patch (root.c patches cred + SELinux permissive)
 - Next: port main.c/slide.c/pipe.c to a static aarch64 build; verify the
   pselect KASLR slide leak fires from the TV's shell as the go/no-go
+
+---
+
+# Round 26 (2026-12-27): GhostLock port — toolchain + vmlinux build
+
+## Plan (per user: full root → spyware/adtech removal → forensics → permanent)
+
+1. Build vmlinux from Sony's published source → System.map → symbol offsets
+2. Derive struct offsets from source (mostly done, see below)
+3. Static aarch64 build of the exploit (zig or NDK; Makefile supports CC override)
+4. Slide-leak go/no-go on the TV
+5. Full exploit → root → cleanup → forensics → permanence
+
+## Toolchain status
+
+- aarch64-elf-gcc 16.2.0 installed (homebrew) as CROSS_COMPILE
+- Apple clang 21 as CC (Sony's README specifies clang 9; version drift may bite)
+- lockfile shim created (macOS lacks procmail; MTK build scripts call it)
+
+## Struct offsets derived from source (4.19.75, no DEBUG_RT_MUTEXES, no PREEMPT_RT)
+
+rt_mutex_waiter (80 bytes total):
+  tree_entry@0x00, pi_tree_entry@0x18, task@0x30, lock@0x38,
+  prio@0x40, deadline@0x48
+  (rodin's wake_state@0x44 is a NEWER-kernel field — our port must shift
+  prio/deadline accordingly)
+
+SELinux: 4.19 uses struct selinux_state (not a plain selinux_enforcing int):
+  CONFIG_SECURITY_SELINUX_DEVELOP=y → enforcing is the SECOND bool
+  (disabled@0, enforcing@1, checkreqprot@2, initialized@3)
+  The exploit's SELINUX_ENFORCING symbol must point at selinux_state, with
+  the write at +1 byte — the port needs adjusting for this.
+
+## The OTA-URL hunt (dead end, documented)
+
+- Sony's CDN pattern recovered (tv.update.me.sony.com/OND/2018/na/main/PSxxxxxx/)
+  but NA URLs 403/404 — directory IDs unknown, support page JS-gated
+- OtaUrlProvisioning fetches its config from erabu/inipro servers
+  ({hash}.auth.dip.sony.tv/v1/auth) — the package URL comes from there
+- Triggering an update check on-device didn't log the URL
+- MOOT IF the vmlinux build succeeds: System.map gives everything
