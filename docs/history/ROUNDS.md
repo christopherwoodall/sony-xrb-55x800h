@@ -1196,3 +1196,24 @@ SELinux: 4.19 uses struct selinux_state (not a plain selinux_enforcing int):
   ({hash}.auth.dip.sony.tv/v1/auth) — the package URL comes from there
 - Triggering an update check on-device didn't log the URL
 - MOOT IF the vmlinux build succeeds: System.map gives everything
+
+---
+
+# Round 27 (2026-12-27): vmlinux build — macOS toolchain battle
+
+Building Sony's published 4.19.75 source on macOS (M1) to produce
+System.map for the GhostLock target.h. Fixes applied, each verified:
+
+1. `lockfile` shim (macOS lacks procmail; MTK build scripts call it)
+2. HOST_EXTRACFLAGS dropped by MTK Makefile surgery → patched
+   KBUILD_HOSTCFLAGS with all include paths (host-includes shim dir)
+3. macOS lacks elf.h → zig's musl elf.h copied to host-includes/
+4. empty.o was Mach-O (host clang) → rebuilt with aarch64-elf-gcc;
+   mk_elfconfig now produces elfconfig.h
+5. Apple clang 21 vs 4.19 code: -Werror on unused-but-set →
+   KBUILD_CFLAGS_KERNEL patched to -Wno-error
+6. Sony packaging bug: include/uapi/linux/netfilter/xt_mark.h
+   includes ITSELF (structs missing) → restored canonical 4.19
+   definitions (xt_mark_tginfo2, xt_mark_mtinfo1)
+
+Progress: fs/ + net/ + drivers/ compiling (1693+ objects at last check).
